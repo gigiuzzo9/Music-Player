@@ -12,9 +12,12 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +41,8 @@ import androidx.media3.session.MediaController
 import com.example.simpleplayer.SimplePlayerApp
 import com.example.simpleplayer.data.CachedFile
 import com.example.simpleplayer.data.HiddenFile
-import com.example.simpleplayer.model.AudioFile
+import com.example.simpleplayer.data.Playlist
+import com.example.simpleplayer.data.PlaylistSong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,6 +58,7 @@ fun FilesTab(controller: MediaController?) {
 
     val cachedFiles by cachedDao.observeAll().collectAsState(initial = emptyList())
     val hiddenIds by dao.observeHiddenIds().collectAsState(initial = null)
+    val playlists by dao.observePlaylists().collectAsState(initial = emptyList())
 
     var hasPermission by remember {
         mutableStateOf(
@@ -67,7 +72,11 @@ fun FilesTab(controller: MediaController?) {
         )
     }
 
-    var contextFile by remember { mutableStateOf<AudioFile?>(null) }
+    // Popup azioni (Nascondi / Aggiungi a playlist)
+    var contextFile by remember { mutableStateOf<CachedFile?>(null) }
+
+    // Popup scelta playlist
+    var showPlaylistPicker by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -133,7 +142,7 @@ fun FilesTab(controller: MediaController?) {
                             c.play()
                         },
                         onLongClick = {
-                            contextFile = cached.toAudioFile()
+                            contextFile = cached
                         }
                     )
                     .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -148,36 +157,85 @@ fun FilesTab(controller: MediaController?) {
         }
     }
 
+    // ---------- Popup azioni (2 voci) ----------
     contextFile?.let { file ->
         AlertDialog(
             onDismissRequest = { contextFile = null },
             title = { Text(file.title) },
-            text = { Text("Vuoi nascondere questo file?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        dao.hideFile(HiddenFile(file.id))
-                    }
-                    contextFile = null
-                }) { Text("Nascondi") }
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        scope.launch {
+                            dao.hideFile(HiddenFile(file.mediaId))
+                        }
+                        contextFile = null
+                    }) { Text("Nascondi") }
+
+                    TextButton(onClick = {
+                        contextFile = null
+                        showPlaylistPicker = true
+                    }) { Text("Aggiungi a playlist") }
+                }
             },
+            confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { contextFile = null }) { Text("Annulla") }
             }
         )
     }
+
+    // ---------- Popup scelta playlist ----------
+    if (showPlaylistPicker) {
+        AlertDialog(
+            onDismissRequest = { showPlaylistPicker = false },
+            title = { Text("Scegli playlist") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    if (playlists.isEmpty()) {
+                        Text("Nessuna playlist")
+                    } else {
+                        playlists.forEach { playlist ->
+                            TextButton(onClick = {
+                                val f = contextFile
+                                // (contextFile è già null, ma teniamo il file corrente)
+                                scope.launch {
+                                    val file = lastLongPressedFile
+                                    if (file != null) {
+                                        val song = PlaylistSong(
+                                            playlistId = 0,
+                                            mediaId = file.mediaId,
+                                            title = file.title,
+                                            artist = file.artist,
+                                            uri = file.uri,
+                                            path = null,
+                                            position = 0
+                                        )
+                                        dao.addSongsToPlaylist(playlist.id, listOf(song))
+                                    }
+                                }
+                                showPlaylistPicker = false
+                            }) {
+                                Text(playlist.name, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showPlaylistPicker = false }) { Text("Annulla") }
+            }
+        )
+    }
 }
 
-private fun CachedFile.toAudioFile(): AudioFile {
-    return AudioFile(
-        id = mediaId,
-        title = title,
-        artist = artist,
-        durationMs = durationMs,
-        uri = android.net.Uri.parse(uri),
-        path = null
-    )
-}
+// Variabile di appoggio per ricordare il file del long-press
+var lastLongPressedFile: CachedFile? = null
 
 private fun formatTime(ms: Long): String {
     val totalSec = (ms / 1000).coerceAtLeast(0)
