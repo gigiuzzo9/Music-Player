@@ -10,9 +10,9 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface PlaylistDao {
 
-    // --- Playlist ---
+    // --- Playlist (ordinate alfabeticamente, case-insensitive) ---
 
-    @Query("SELECT * FROM playlists ORDER BY id ASC")
+    @Query("SELECT * FROM playlists ORDER BY name COLLATE NOCASE ASC")
     fun observePlaylists(): Flow<List<Playlist>>
 
     @Insert
@@ -75,11 +75,6 @@ interface PlaylistDao {
         insertSongs(fixed)
     }
 
-    /**
-     * Salva il nuovo ordine dei brani.
-     * Riceve la lista degli id dei brani nell'ordine desiderato
-     * e aggiorna la posizione di ciascuno.
-     */
     @Transaction
     suspend fun reorderSongs(playlistId: Long, orderedSongIds: List<Long>) {
         orderedSongIds.forEachIndexed { index, songId ->
