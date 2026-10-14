@@ -61,7 +61,6 @@ fun PlayerBar(controller: MediaController?) {
     var dragPosition by remember { mutableFloatStateOf(0f) }
     var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
 
-    // Ascolta il controller (quando arriva)
     DisposableEffect(controller) {
         if (controller == null) {
             onDispose { }
@@ -103,7 +102,6 @@ fun PlayerBar(controller: MediaController?) {
         }
     }
 
-    // Aggiorna posizione e durata ogni 500 ms (solo se controller non è null)
     LaunchedEffect(controller) {
         if (controller == null) return@LaunchedEffect
         while (true) {
@@ -122,7 +120,6 @@ fun PlayerBar(controller: MediaController?) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
