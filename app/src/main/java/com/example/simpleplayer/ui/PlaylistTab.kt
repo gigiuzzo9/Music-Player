@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -178,6 +179,7 @@ fun PlaylistTab(controller: MediaController?) {
     actionsPlaylist?.let { playlist ->
         AlertDialog(
             onDismissRequest = { actionsPlaylist = null },
+            shape = RoundedCornerShape(8.dp),
             title = { Text(playlist.name) },
             text = {
                 Column {
@@ -262,6 +264,7 @@ fun PlaylistTab(controller: MediaController?) {
     deleteConfirmPlaylist?.let { playlist ->
         AlertDialog(
             onDismissRequest = { deleteConfirmPlaylist = null },
+            shape = RoundedCornerShape(8.dp),
             title = { Text("Eliminare la playlist?") },
             text = { Text("\"${playlist.name}\" verrà eliminata definitivamente.") },
             confirmButton = {
@@ -294,6 +297,7 @@ fun PlaylistTab(controller: MediaController?) {
                     openedPlaylist = null
                     orderingMode = false
                 },
+                shape = RoundedCornerShape(8.dp),
                 title = { Text("Ordina: ${playlist.name}") },
                 text = {
                     LazyColumn(
@@ -352,6 +356,7 @@ fun PlaylistTab(controller: MediaController?) {
                     openedPlaylist = null
                     deletingMode = false
                 },
+                shape = RoundedCornerShape(8.dp),
                 title = { Text(playlist.name) },
                 text = {
                     Column(
@@ -431,6 +436,7 @@ fun PlaylistTab(controller: MediaController?) {
     if (showNameDialog) {
         AlertDialog(
             onDismissRequest = { showNameDialog = false },
+            shape = RoundedCornerShape(8.dp),
             title = { Text(if (renamingPlaylist == null) "Nuova playlist" else "Rinomina") },
             text = {
                 OutlinedTextField(
@@ -481,6 +487,7 @@ fun PlaylistTab(controller: MediaController?) {
                 addingToPlaylist = null
                 mode = ""
             },
+            shape = RoundedCornerShape(8.dp),
             title = {
                 Text(
                     if (mode == "add") "Aggiungi a ${addingToPlaylist?.name}"
