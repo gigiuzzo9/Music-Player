@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -71,10 +72,7 @@ fun FilesTab(controller: MediaController?) {
         )
     }
 
-    // File selezionato (tieni premuto)
     var selectedFile by remember { mutableStateOf<CachedFile?>(null) }
-
-    // Mostra il popup con la lista delle playlist
     var showPlaylistPicker by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -161,6 +159,7 @@ fun FilesTab(controller: MediaController?) {
         selectedFile?.let { file ->
             AlertDialog(
                 onDismissRequest = { selectedFile = null },
+                shape = RoundedCornerShape(8.dp),
                 title = { Text(file.title) },
                 text = {
                     Column {
@@ -192,6 +191,7 @@ fun FilesTab(controller: MediaController?) {
                 showPlaylistPicker = false
                 selectedFile = null
             },
+            shape = RoundedCornerShape(8.dp),
             title = { Text("Scegli playlist") },
             text = {
                 Column(
