@@ -59,7 +59,7 @@ fun FilesTab(controller: MediaController?) {
     val cachedDao = app.database.cachedFileDao()
     val scope = rememberCoroutineScope()
     
-    // USIAMO observeUnique PER IL FILTRO DUPLICATI
+    // 1. USIAMO observeUnique PER FILTRARE I DUPLICATI DIRETTAMENTE DAL DB
     val cachedFiles by cachedDao.observeUnique().collectAsState(initial = emptyList())
     val hiddenIds by dao.observeHiddenIds().collectAsState(initial = null)
     val playlists by dao.observePlaylists().collectAsState(initial = emptyList())
@@ -79,7 +79,7 @@ fun FilesTab(controller: MediaController?) {
     var selectedFile by remember { mutableStateOf<CachedFile?>(null) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     
-    // STATO PER EVITARE DI BLOCCARE L'UI DURANTE LA SCANSIONE
+    // 2. STATO PER GESTIRE IL CARICAMENTO INIZIALE SENZA BLOCCARE TUTTO
     var isRefreshing by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -97,22 +97,24 @@ fun FilesTab(controller: MediaController?) {
         }
     }
 
-    // OTTIMIZZAZIONE: SCANSIONA SOLO SE LA CACHE È VUOTA
+    // 3. OTTIMIZZAZIONE: SCANSIONA SOLO SE LA CACHE È VUOTA
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
-            // Controlliamo quanti file ci sono già nel DB
+            // Controlliamo velocemente quanti file ci sono già
             val currentCount = withContext(Dispatchers.IO) {
-                cachedDao.getAll().size
+                cachedDao.getAll().size 
             }
 
-            // Se non ci sono file, facciamo la scansione iniziale
+            // Se la cache è vuota, procediamo con la scansione pesante
             if (currentCount == 0) {
                 isRefreshing = true
                 withContext(Dispatchers.IO) {
                     try {
                         val fresh = queryAudioFiles(context)
                         cachedDao.replaceAll(fresh)
-                    } catch (_: Exception) { }
+                    } catch (_: Exception) { 
+                        // Gestione errore silenziosa
+                    }
                 }
                 isRefreshing = false
             }
@@ -124,7 +126,7 @@ fun FilesTab(controller: MediaController?) {
         return
     }
 
-    // MOSTRA CARICAMENTO SOLO SE STA SCANSIONANDO DA ZERO
+    // MOSTRA UN INDICATORE SOLO DURANTE LA PRIMA SCANSIONE
     if (isRefreshing) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
@@ -133,6 +135,7 @@ fun FilesTab(controller: MediaController?) {
     }
 
     val hidden = hiddenIds ?: return
+    // Filtriamo solo i nascosti qui (i duplicati sono già gestiti da observeUnique)
     val visibleFiles = cachedFiles.filter { it.mediaId !in hidden }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
