@@ -10,16 +10,13 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface CachedFileDao {
 
-    // --- Query originali (se ti servono ancora per debug o altre parti) ---
     @Query("SELECT * FROM cached_files ORDER BY title ASC")
     fun observeAll(): Flow<List<CachedFile>>
 
     @Query("SELECT * FROM cached_files ORDER BY title ASC")
     suspend fun getAll(): List<CachedFile>
 
-    // --- NUOVE QUERY: Filtra i duplicati ---
-    // Raggruppa per titolo, artista e durata. 
-    // MIN(rowid) assicura che venga selezionato sempre lo stesso record "vincitore" per ogni gruppo.
+    // --- NUOVA QUERY: Filtra i duplicati ---
     @Query("""
         SELECT * FROM cached_files 
         WHERE rowid IN (
@@ -31,27 +28,12 @@ interface CachedFileDao {
     """)
     fun observeUnique(): Flow<List<CachedFile>>
 
-    @Query("""
-        SELECT * FROM cached_files 
-        WHERE rowid IN (
-            SELECT MIN(rowid) 
-            FROM cached_files 
-            GROUP BY title, artist, durationMs
-        )
-        ORDER BY title ASC
-    """)
-    suspend fun getUnique(): List<CachedFile>
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(files: List<CachedFile>)
 
     @Query("DELETE FROM cached_files")
     suspend fun clearAll()
 
-    /**
-     * Sostituisce l'intera cache con la lista aggiornata.
-     * Cancella tutto e reinserisce: semplice e affidabile.
-     */
     @Transaction
     suspend fun replaceAll(files: List<CachedFile>) {
         clearAll()
