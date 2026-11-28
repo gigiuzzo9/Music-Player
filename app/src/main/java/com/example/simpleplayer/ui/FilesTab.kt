@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -56,6 +59,7 @@ fun FilesTab(controller: MediaController?) {
     val cachedDao = app.database.cachedFileDao()
     val scope = rememberCoroutineScope()
     
+    // Usa observeUnique per avere già i dati filtrati dai duplicati
     val cachedFiles by cachedDao.observeUnique().collectAsState(initial = emptyList())
     val hiddenIds by dao.observeHiddenIds().collectAsState(initial = null)
     val playlists by dao.observePlaylists().collectAsState(initial = emptyList())
@@ -74,6 +78,9 @@ fun FilesTab(controller: MediaController?) {
 
     var selectedFile by remember { mutableStateOf<CachedFile?>(null) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
+    
+    // Stato per gestire il caricamento iniziale
+    var isRefreshing by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -90,13 +97,26 @@ fun FilesTab(controller: MediaController?) {
         }
     }
 
+    // OTTIMIZZAZIONE: Scansiona solo se la cache è vuota
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
-            withContext(Dispatchers.IO) {
-                try {
-                    val fresh = queryAudioFiles(context)
-                    cachedDao.replaceAll(fresh)
-                } catch (_: Exception) { }
+            // Controlliamo se ci sono già file salvati
+            val currentCount = withContext(Dispatchers.IO) {
+                cachedDao.getAll().size
+            }
+
+            // Se la cache è vuota, procediamo con la scansione
+            if (currentCount == 0) {
+                isRefreshing = true
+                withContext(Dispatchers.IO) {
+                    try {
+                        val fresh = queryAudioFiles(context)
+                        cachedDao.replaceAll(fresh)
+                    } catch (_: Exception) { 
+                        // Gestione errore silenziosa o log
+                    }
+                }
+                isRefreshing = false
             }
         }
     }
@@ -109,8 +129,17 @@ fun FilesTab(controller: MediaController?) {
         return
     }
 
+    // Mostra spinner durante la prima scansione
+    if (isRefreshing) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
     val hidden = hiddenIds ?: return
 
+    // Filtra ulteriormente i file nascosti (la query unique non sa quali sono nascosti)
     val visibleFiles = cachedFiles.filter { it.mediaId !in hidden }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -121,6 +150,8 @@ fun FilesTab(controller: MediaController?) {
                     .combinedClickable(
                         onClick = {
                             val c = controller ?: return@combinedClickable
+                            // Nota: Qui stiamo ricreando la lista ogni click. 
+                            // Per performance estreme si potrebbe ottimizzare, ma per ora va bene.
                             val items = visibleFiles.map { f ->
                                 MediaItem.Builder()
                                     .setUri(f.uri)
