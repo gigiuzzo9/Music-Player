@@ -16,24 +16,16 @@ interface CachedFileDao {
     @Query("SELECT * FROM cached_files ORDER BY title ASC")
     suspend fun getAll(): List<CachedFile>
 
-    // --- NUOVA QUERY: Filtra i duplicati ---
-    @Query("""
-        SELECT * FROM cached_files 
-        WHERE rowid IN (
-            SELECT MIN(rowid) 
-            FROM cached_files 
-            GROUP BY title, artist, durationMs
-        )
-        ORDER BY title ASC
-    """)
-    fun observeUnique(): Flow<List<CachedFile>>
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(files: List<CachedFile>)
 
     @Query("DELETE FROM cached_files")
     suspend fun clearAll()
 
+    /**
+     * Sostituisce l'intera cache con la lista aggiornata.
+     * Cancella tutto e reinserisce: semplice e affidabile.
+     */
     @Transaction
     suspend fun replaceAll(files: List<CachedFile>) {
         clearAll()
