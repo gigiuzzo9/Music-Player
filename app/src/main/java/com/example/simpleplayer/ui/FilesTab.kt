@@ -55,8 +55,8 @@ fun FilesTab(controller: MediaController?) {
     val dao = app.database.playlistDao()
     val cachedDao = app.database.cachedFileDao()
     val scope = rememberCoroutineScope()
-
-    val cachedFiles by cachedDao.observeAll().collectAsState(initial = emptyList())
+    
+    val cachedFiles by cachedDao.observeUnique().collectAsState(initial = emptyList())
     val hiddenIds by dao.observeHiddenIds().collectAsState(initial = null)
     val playlists by dao.observePlaylists().collectAsState(initial = emptyList())
 
