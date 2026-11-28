@@ -59,7 +59,7 @@ fun FilesTab(controller: MediaController?) {
     val cachedDao = app.database.cachedFileDao()
     val scope = rememberCoroutineScope()
     
-    // Usa observeUnique per avere già i dati filtrati dai duplicati
+    // USIAMO observeUnique PER IL FILTRO DUPLICATI
     val cachedFiles by cachedDao.observeUnique().collectAsState(initial = emptyList())
     val hiddenIds by dao.observeHiddenIds().collectAsState(initial = null)
     val playlists by dao.observePlaylists().collectAsState(initial = emptyList())
@@ -79,7 +79,7 @@ fun FilesTab(controller: MediaController?) {
     var selectedFile by remember { mutableStateOf<CachedFile?>(null) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     
-    // Stato per gestire il caricamento iniziale
+    // STATO PER EVITARE DI BLOCCARE L'UI DURANTE LA SCANSIONE
     var isRefreshing by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -97,24 +97,22 @@ fun FilesTab(controller: MediaController?) {
         }
     }
 
-    // OTTIMIZZAZIONE: Scansiona solo se la cache è vuota
+    // OTTIMIZZAZIONE: SCANSIONA SOLO SE LA CACHE È VUOTA
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
-            // Controlliamo se ci sono già file salvati
+            // Controlliamo quanti file ci sono già nel DB
             val currentCount = withContext(Dispatchers.IO) {
                 cachedDao.getAll().size
             }
 
-            // Se la cache è vuota, procediamo con la scansione
+            // Se non ci sono file, facciamo la scansione iniziale
             if (currentCount == 0) {
                 isRefreshing = true
                 withContext(Dispatchers.IO) {
                     try {
                         val fresh = queryAudioFiles(context)
                         cachedDao.replaceAll(fresh)
-                    } catch (_: Exception) { 
-                        // Gestione errore silenziosa o log
-                    }
+                    } catch (_: Exception) { }
                 }
                 isRefreshing = false
             }
@@ -122,14 +120,11 @@ fun FilesTab(controller: MediaController?) {
     }
 
     if (!hasPermission) {
-        Text(
-            "Serve il permesso per leggere i file audio",
-            modifier = Modifier.padding(16.dp)
-        )
+        Text("Serve il permesso per leggere i file audio", modifier = Modifier.padding(16.dp))
         return
     }
 
-    // Mostra spinner durante la prima scansione
+    // MOSTRA CARICAMENTO SOLO SE STA SCANSIONANDO DA ZERO
     if (isRefreshing) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
@@ -138,8 +133,6 @@ fun FilesTab(controller: MediaController?) {
     }
 
     val hidden = hiddenIds ?: return
-
-    // Filtra ulteriormente i file nascosti (la query unique non sa quali sono nascosti)
     val visibleFiles = cachedFiles.filter { it.mediaId !in hidden }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -150,8 +143,6 @@ fun FilesTab(controller: MediaController?) {
                     .combinedClickable(
                         onClick = {
                             val c = controller ?: return@combinedClickable
-                            // Nota: Qui stiamo ricreando la lista ogni click. 
-                            // Per performance estreme si potrebbe ottimizzare, ma per ora va bene.
                             val items = visibleFiles.map { f ->
                                 MediaItem.Builder()
                                     .setUri(f.uri)
@@ -169,23 +160,18 @@ fun FilesTab(controller: MediaController?) {
                             c.prepare()
                             c.play()
                         },
-                        onLongClick = {
-                            selectedFile = cached
-                        }
+                        onLongClick = { selectedFile = cached }
                     )
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text(cached.title)
-                Text(
-                    "${cached.artist} · ${formatTime(cached.durationMs)}",
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Text("${cached.artist} · ${formatTime(cached.durationMs)}", style = MaterialTheme.typography.bodySmall)
             }
             HorizontalDivider()
         }
     }
 
-    // ---------- Popup azioni (2 voci) ----------
+    // ---------- Popup azioni ----------
     if (!showPlaylistPicker) {
         selectedFile?.let { file ->
             AlertDialog(
@@ -195,21 +181,14 @@ fun FilesTab(controller: MediaController?) {
                 text = {
                     Column {
                         TextButton(onClick = {
-                            scope.launch {
-                                dao.hideFile(HiddenFile(file.mediaId))
-                            }
+                            scope.launch { dao.hideFile(HiddenFile(file.mediaId)) }
                             selectedFile = null
                         }) { Text("Nascondi") }
-
-                        TextButton(onClick = {
-                            showPlaylistPicker = true
-                        }) { Text("Aggiungi a playlist") }
+                        TextButton(onClick = { showPlaylistPicker = true }) { Text("Aggiungi a playlist") }
                     }
                 },
                 confirmButton = {},
-                dismissButton = {
-                    TextButton(onClick = { selectedFile = null }) { Text("Annulla") }
-                }
+                dismissButton = { TextButton(onClick = { selectedFile = null }) { Text("Annulla") } }
             )
         }
     }
@@ -218,19 +197,11 @@ fun FilesTab(controller: MediaController?) {
     if (showPlaylistPicker) {
         val file = selectedFile
         AlertDialog(
-            onDismissRequest = {
-                showPlaylistPicker = false
-                selectedFile = null
-            },
+            onDismissRequest = { showPlaylistPicker = false; selectedFile = null },
             shape = RoundedCornerShape(8.dp),
             title = { Text("Scegli playlist") },
             text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 300.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
+                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
                     if (playlists.isEmpty()) {
                         Text("Nessuna playlist")
                     } else {
@@ -240,38 +211,22 @@ fun FilesTab(controller: MediaController?) {
                                     if (file != null) {
                                         scope.launch {
                                             val song = PlaylistSong(
-                                                playlistId = 0,
-                                                mediaId = file.mediaId,
-                                                title = file.title,
-                                                artist = file.artist,
-                                                uri = file.uri,
-                                                path = null,
-                                                position = 0
+                                                playlistId = 0, mediaId = file.mediaId, title = file.title,
+                                                artist = file.artist, uri = file.uri, path = null, position = 0
                                             )
                                             dao.addSongsToPlaylist(playlist.id, listOf(song))
                                         }
                                     }
-                                    showPlaylistPicker = false
-                                    selectedFile = null
+                                    showPlaylistPicker = false; selectedFile = null
                                 },
                                 modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    playlist.name,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
+                            ) { Text(playlist.name, modifier = Modifier.fillMaxWidth()) }
                         }
                     }
                 }
             },
             confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = {
-                    showPlaylistPicker = false
-                    selectedFile = null
-                }) { Text("Annulla") }
-            }
+            dismissButton = { TextButton(onClick = { showPlaylistPicker = false; selectedFile = null }) { Text("Annulla") } }
         )
     }
 }
@@ -286,41 +241,22 @@ private fun formatTime(ms: Long): String {
 private suspend fun queryAudioFiles(context: android.content.Context): List<CachedFile> {
     val list = mutableListOf<CachedFile>()
     val projection = arrayOf(
-        MediaStore.Audio.Media._ID,
-        MediaStore.Audio.Media.TITLE,
-        MediaStore.Audio.Media.ARTIST,
-        MediaStore.Audio.Media.DURATION
+        MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
+        MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION
     )
-    val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 " +
-            "AND ${MediaStore.Audio.Media.DURATION} >= 5000"
+    val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 5000"
     val cursor = context.contentResolver.query(
-        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-        projection,
-        selection,
-        null,
-        "${MediaStore.Audio.Media.TITLE} ASC"
+        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection, selection, null, "${MediaStore.Audio.Media.TITLE} ASC"
     )
-
     cursor?.use {
         val idCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
         val titleCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
         val artistCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
         val durCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-
         while (it.moveToNext()) {
             val id = it.getLong(idCol)
-            val uri = ContentUris.withAppendedId(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
-            )
-            list.add(
-                CachedFile(
-                    mediaId = id,
-                    title = it.getString(titleCol) ?: "Sconosciuto",
-                    artist = it.getString(artistCol) ?: "Sconosciuto",
-                    durationMs = it.getLong(durCol),
-                    uri = uri.toString()
-                )
-            )
+            val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+            list.add(CachedFile(mediaId = id, title = it.getString(titleCol) ?: "Sconosciuto", artist = it.getString(artistCol) ?: "Sconosciuto", durationMs = it.getLong(durCol), uri = uri.toString()))
         }
     }
     return list
