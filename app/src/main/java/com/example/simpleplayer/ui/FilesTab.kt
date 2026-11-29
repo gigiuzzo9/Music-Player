@@ -53,7 +53,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun FilesTab(controller: MediaController?) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current // Necessario per ascoltare il ciclo di vita
+    val lifecycleOwner = LocalLifecycleOwner.current // Necessario per il refresh automatico
     val app = context.applicationContext as SimplePlayerApp
     val dao = app.database.playlistDao()
     val cachedDao = app.database.cachedFileDao()
@@ -260,12 +260,16 @@ private fun formatTime(ms: Long): String {
 
 private suspend fun queryAudioFiles(context: android.content.Context): List<CachedFile> {
     val list = mutableListOf<CachedFile>()
+    val seenPaths = mutableSetOf<String>() // Set per tracciare i path già processati
+    
     val projection = arrayOf(
         MediaStore.Audio.Media._ID,
         MediaStore.Audio.Media.TITLE,
         MediaStore.Audio.Media.ARTIST,
-        MediaStore.Audio.Media.DURATION
+        MediaStore.Audio.Media.DURATION,
+        MediaStore.Audio.Media.DATA // Colonna necessaria per identificare il file fisico
     )
+    
     val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 " +
             "AND ${MediaStore.Audio.Media.DURATION} >= 5000"
     
@@ -282,21 +286,28 @@ private suspend fun queryAudioFiles(context: android.content.Context): List<Cach
         val titleCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
         val artistCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
         val durCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+        val dataCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
         
         while (it.moveToNext()) {
             val id = it.getLong(idCol)
-            val uri = ContentUris.withAppendedId(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
-            )
-            list.add(
-                CachedFile(
-                    mediaId = id,
-                    title = it.getString(titleCol) ?: "Sconosciuto",
-                    artist = it.getString(artistCol) ?: "Sconosciuto",
-                    durationMs = it.getLong(durCol),
-                    uri = uri.toString()
+            val path = it.getString(dataCol) ?: continue // Se non c'è path, salta
+            
+            // Filtra i duplicati: se il path è già stato visto, non aggiungere il file
+            if (path !in seenPaths) {
+                seenPaths.add(path)
+                val uri = ContentUris.withAppendedId(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
                 )
-            )
+                list.add(
+                    CachedFile(
+                        mediaId = id,
+                        title = it.getString(titleCol) ?: "Sconosciuto",
+                        artist = it.getString(artistCol) ?: "Sconosciuto",
+                        durationMs = it.getLong(durCol),
+                        uri = uri.toString()
+                    )
+                )
+            }
         }
     }
     return list
