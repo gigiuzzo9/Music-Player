@@ -33,11 +33,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
@@ -53,7 +50,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun FilesTab(controller: MediaController?) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current // Necessario per il refresh automatico
     val app = context.applicationContext as SimplePlayerApp
     val dao = app.database.playlistDao()
     val cachedDao = app.database.cachedFileDao()
@@ -77,6 +73,7 @@ fun FilesTab(controller: MediaController?) {
 
     // File selezionato (tieni premuto)
     var selectedFile by remember { mutableStateOf<CachedFile?>(null) }
+
     // Mostra il popup con la lista delle playlist
     var showPlaylistPicker by remember { mutableStateOf(false) }
 
@@ -84,9 +81,7 @@ fun FilesTab(controller: MediaController?) {
         ActivityResultContracts.RequestPermission()
     ) { granted -> hasPermission = granted }
 
-    // Blocco unico per gestione permessi e refresh dati
-    LaunchedEffect(lifecycleOwner) {
-        // 1. Gestione Permesso
+    LaunchedEffect(Unit) {
         if (!hasPermission) {
             permissionLauncher.launch(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
@@ -95,18 +90,15 @@ fun FilesTab(controller: MediaController?) {
                     Manifest.permission.READ_EXTERNAL_STORAGE
             )
         }
+    }
 
-        // 2. Refresh Dati all'avvio e ogni volta che si torna su questa schermata
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (hasPermission) {
-                withContext(Dispatchers.IO) {
-                    try {
-                        val fresh = queryAudioFiles(context)
-                        cachedDao.replaceAll(fresh)
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
-                }
+    LaunchedEffect(hasPermission) {
+        if (hasPermission) {
+            withContext(Dispatchers.IO) {
+                try {
+                    val fresh = queryAudioFiles(context)
+                    cachedDao.replaceAll(fresh)
+                } catch (_: Exception) { }
             }
         }
     }
@@ -120,6 +112,7 @@ fun FilesTab(controller: MediaController?) {
     }
 
     val hidden = hiddenIds ?: return
+
     val visibleFiles = cachedFiles.filter { it.mediaId !in hidden }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -177,6 +170,7 @@ fun FilesTab(controller: MediaController?) {
                             }
                             selectedFile = null
                         }) { Text("Nascondi") }
+
                         TextButton(onClick = {
                             showPlaylistPicker = true
                         }) { Text("Aggiungi a playlist") }
@@ -260,19 +254,14 @@ private fun formatTime(ms: Long): String {
 
 private suspend fun queryAudioFiles(context: android.content.Context): List<CachedFile> {
     val list = mutableListOf<CachedFile>()
-    val seenPaths = mutableSetOf<String>() // Set per tracciare i path già processati
-    
     val projection = arrayOf(
         MediaStore.Audio.Media._ID,
         MediaStore.Audio.Media.TITLE,
         MediaStore.Audio.Media.ARTIST,
-        MediaStore.Audio.Media.DURATION,
-        MediaStore.Audio.Media.DATA // Colonna necessaria per identificare il file fisico
+        MediaStore.Audio.Media.DURATION
     )
-    
     val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 " +
             "AND ${MediaStore.Audio.Media.DURATION} >= 5000"
-    
     val cursor = context.contentResolver.query(
         MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
         projection,
@@ -280,34 +269,27 @@ private suspend fun queryAudioFiles(context: android.content.Context): List<Cach
         null,
         "${MediaStore.Audio.Media.TITLE} ASC"
     )
-    
+
     cursor?.use {
         val idCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
         val titleCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
         val artistCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
         val durCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-        val dataCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
-        
+
         while (it.moveToNext()) {
             val id = it.getLong(idCol)
-            val path = it.getString(dataCol) ?: continue // Se non c'è path, salta
-            
-            // Filtra i duplicati: se il path è già stato visto, non aggiungere il file
-            if (path !in seenPaths) {
-                seenPaths.add(path)
-                val uri = ContentUris.withAppendedId(
-                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
+            val uri = ContentUris.withAppendedId(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
+            )
+            list.add(
+                CachedFile(
+                    mediaId = id,
+                    title = it.getString(titleCol) ?: "Sconosciuto",
+                    artist = it.getString(artistCol) ?: "Sconosciuto",
+                    durationMs = it.getLong(durCol),
+                    uri = uri.toString()
                 )
-                list.add(
-                    CachedFile(
-                        mediaId = id,
-                        title = it.getString(titleCol) ?: "Sconosciuto",
-                        artist = it.getString(artistCol) ?: "Sconosciuto",
-                        durationMs = it.getLong(durCol),
-                        uri = uri.toString()
-                    )
-                )
-            }
+            )
         }
     }
     return list
